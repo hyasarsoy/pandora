@@ -1,0 +1,211 @@
+name: deploy-demo
+
+# Fires when a release is published: `release.yml` builds the artifacts,
+# waits for a maintainer's approval, signs the checksums and then creates
+# the release, which is the publication event.
+#
+# Pulls the just-released proxiportd Linux/amd64 archive, checks it against
+# the signed checksums, and ships the binary and the SPA it carries to the
+# demo droplet behind Caddy at https://demo.proxiport.net/. Nothing is built
+# here and no package manager runs: the job that holds the deploy key handles
+# only release files whose signature it has verified.
+#
+# Requires two repo secrets:
+#   DEMO_DEPLOY_SSH_KEY  an Ed25519 private key whose public half is in
+#                        /root/.ssh/authorized_keys on the demo droplet;
+#   DEMO_KNOWN_HOSTS     the droplet's SSH host key in known_hosts format
+#                        (`demo.proxiport.net ssh-ed25519 AAAA...`, taken
+#                        from /etc/ssh/ssh_host_ed25519_key.pub on the
+#                        droplet).
+# Without the host key the deploy stops: it does not learn the key from
+# the network at deploy time.
+#
+# The reset timer on the droplet re-seeds the guest user + ACLs hourly;
+# deploys here only replace the binary and SPA, never touch the database.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release tag to deploy (e.g. v0.2.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+env:
+  DEMO_HOST: demo.proxiport.net
+  DEMO_SSH_USER: root
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Resolve release tag
+        id: tag
+        # The tag reaches the shell through the environment, never by template
+        # expansion into the script, and must be a release version tag. Later
+        # steps read it as $TAG.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$EVENT_NAME" == "release" ]]; then TAG="$RELEASE_TAG"; else TAG="$INPUT_TAG"; fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "not a release version tag: $TAG" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      # cosign verifies the keyless Sigstore signature over checksums.txt before
+      # we trust any hash from it.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+
+      - name: Download and verify the proxiportd archive from the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p stage
+          # Strip leading 'v' from tag; release artifacts use the bare semver.
+          VER="${TAG#v}"
+          ASSET="proxiportd_${VER}_linux_x86_64.tar.gz"
+
+          # Pull the asset plus the signed checksum manifest and its cosign
+          # signature + certificate.
+          gh release download "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern "$ASSET" \
+              --pattern "checksums.txt" \
+              --pattern "checksums.txt.sig" \
+              --pattern "checksums.txt.pem" \
+              --dir stage/
+
+          # 1) Verify checksums.txt was signed by this repo's release workflow.
+          cosign verify-blob \
+              --certificate stage/checksums.txt.pem \
+              --signature stage/checksums.txt.sig \
+              --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+\$" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              stage/checksums.txt
+
+          # 2) Verify the downloaded asset matches its entry in the signed manifest.
+          ( cd stage && grep " ${ASSET}\$" checksums.txt | sha256sum -c - )
+
+          tar -C stage -xzf "stage/$ASSET"
+          file stage/proxiportd
+          stat -c '%s' stage/proxiportd
+          # The archive carries the SPA built for this release.
+          test -s stage/docroot/index.html
+          test -s stage/docroot/_app/version.json
+
+      - name: Configure SSH
+        env:
+          # The droplet's SSH host key, in known_hosts format. The deploy
+          # trusts exactly this key, and it is required: a key scanned from
+          # the network at deploy time is whatever answered, which is what
+          # host-key checking exists to rule out.
+          DEMO_KNOWN_HOSTS: ${{ secrets.DEMO_KNOWN_HOSTS }}
+          DEMO_DEPLOY_SSH_KEY: ${{ secrets.DEMO_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEMO_KNOWN_HOSTS" ]]; then
+            echo "DEMO_KNOWN_HOSTS is not set; refusing to deploy to a host whose key is not pinned" >&2
+            exit 1
+          fi
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEMO_DEPLOY_SSH_KEY" > ~/.ssh/demo_deploy
+          printf '%s\n' "$DEMO_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Push binary + SPA to droplet
+        run: |
+          SSH="ssh -i ~/.ssh/demo_deploy -o StrictHostKeyChecking=yes"
+          SCP="scp -i ~/.ssh/demo_deploy -o StrictHostKeyChecking=yes"
+
+          # Stage binary
+          $SCP stage/proxiportd "$DEMO_SSH_USER@$DEMO_HOST:/tmp/proxiportd.new"
+
+          # Stage SPA (recursive, atomically swapped on the droplet)
+          $SSH "$DEMO_SSH_USER@$DEMO_HOST" 'rm -rf /tmp/proxiport-spa.new && mkdir -p /tmp/proxiport-spa.new'
+          rsync -a -e "ssh -i ~/.ssh/demo_deploy -o StrictHostKeyChecking=yes" \
+              stage/docroot/ "$DEMO_SSH_USER@$DEMO_HOST:/tmp/proxiport-spa.new/"
+
+          # Atomic-ish swap + restart. The reset timer's own state
+          # (admin password file, seed DB, agent compose) is left
+          # alone -- this workflow only touches the binary and SPA.
+          # The script reaches the droplet on stdin from a quoted heredoc,
+          # so its own quoting arrives at the remote shell untouched.
+          $SSH "$DEMO_SSH_USER@$DEMO_HOST" 'bash -s' <<'REMOTE'
+              set -euxo pipefail
+              install -o root -g root -m 0755 /tmp/proxiportd.new /usr/local/bin/proxiportd
+              rm /tmp/proxiportd.new
+
+              # The SPA is root's and read-only for the daemon. A droplet
+              # deployed before the move still has doc_root at the old
+              # daemon-owned path; repoint only that shipped default, in
+              # whatever quoting or spacing it was written, and do not
+              # restart if it still names the old path afterwards.
+              install -d -o root -g root -m 0755 /usr/share/proxiport/docroot
+              rsync -a --delete --chown=root:root --chmod=D0755,F0644 /tmp/proxiport-spa.new/ /usr/share/proxiport/docroot/
+              rm -rf /tmp/proxiport-spa.new
+              sed -i --follow-symlinks -E '/^[[:space:]]*\[[[:space:]]*api[[:space:]]*\]/,/^[[:space:]]*\[/ s|^([[:space:]]*)doc_root[[:space:]]*=[[:space:]]*["'"'"']/var/lib/proxiport/docroot/?["'"'"']([[:space:]]*(#.*)?)$|\1doc_root = "/usr/share/proxiport/docroot"\2|' /etc/proxiport/proxiportd.conf
+              if grep -qE '^[[:space:]]*(api\.)?doc_root[[:space:]]*=[[:space:]]*["'"'"']/var/lib/proxiport/docroot' /etc/proxiport/proxiportd.conf; then
+                  echo "doc_root still points at /var/lib/proxiport/docroot after the rewrite; not restarting" >&2
+                  exit 1
+              fi
+
+              systemctl restart proxiportd
+
+              # Trigger a reset so the agent fleet relaunches with
+              # the new binary (and the demo DB seed is freshly applied).
+              systemctl start proxiport-demo-reset.service
+          REMOTE
+
+      - name: Smoke-test the deploy
+        run: |
+          set -euxo pipefail
+          # Wait for the API to come back, then check status + guest login.
+          for i in $(seq 1 30); do
+              CODE=$(curl -sSo /dev/null -w '%{http_code}' "https://$DEMO_HOST/" || true)
+              [[ "$CODE" == "200" ]] && break
+              sleep 2
+          done
+          [[ "$CODE" == "200" ]] || { echo "demo did not return 200 after restart"; exit 1; }
+
+          # The old SPA tree would answer 200 too; make sure the served build is
+          # the one this job just pushed.
+          if ! curl -sS "https://$DEMO_HOST/_app/version.json" | cmp -s - stage/docroot/_app/version.json; then
+              echo "the served SPA is not the build this job pushed"; exit 1
+          fi
+
+          TOKEN=$(curl -sS -X POST "https://$DEMO_HOST/api/v1/login" \
+                  -H 'Content-Type: application/json' \
+                  -d '{"username":"demo","password":"demo"}' \
+                  | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
+          [[ -n "$TOKEN" ]] || { echo "demo login failed"; exit 1; }
+
+          COUNT=$(curl -sS -H "Authorization: Bearer $TOKEN" \
+                  "https://$DEMO_HOST/api/v1/clients" \
+                  | python3 -c 'import sys,json;print(json.load(sys.stdin)["meta"]["count"])')
+          echo "agents visible to demo user: $COUNT"
+          [[ "$COUNT" -ge 3 ]] || { echo "expected >=3 agents, got $COUNT"; exit 1; }
+
+          # Sandbox endpoints must still 403 / synthetic.
+          IP=$(curl -sS -H "Authorization: Bearer $TOKEN" "https://$DEMO_HOST/api/v1/me/ip" \
+                  | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["ip"])')
+          [[ "$IP" == "0.0.0.0" ]] || { echo "/me/ip wall down: got $IP"; exit 1; }
+          USERS=$(curl -sSo /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "https://$DEMO_HOST/api/v1/users")
+          [[ "$USERS" == "403" ]] || { echo "/users wall down: got $USERS"; exit 1; }
+
+          echo "demo deploy of $TAG OK"

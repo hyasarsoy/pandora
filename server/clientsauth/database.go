@@ -1,0 +1,98 @@
+package clientsauth
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/go-sql-driver/mysql"
+	"github.com/jmoiron/sqlx"
+
+	"github.com/proximile/proxiport/db/sqlite"
+	"github.com/proximile/proxiport/share/query"
+
+	"github.com/proximile/proxiport/share/enums"
+)
+
+const mysqlDuplicateEntryErrorCode = 1062
+
+type DatabaseProvider struct {
+	db        *sqlx.DB
+	tableName string
+	converter *query.SQLConverter
+}
+
+var _ Provider = &DatabaseProvider{}
+
+func NewDatabaseProvider(DB *sqlx.DB, tableName string) *DatabaseProvider {
+	return &DatabaseProvider{
+		db:        DB,
+		tableName: tableName,
+		converter: query.NewSQLConverter(DB.DriverName()),
+	}
+}
+
+func (c *DatabaseProvider) GetFiltered(filter *query.ListOptions) ([]*ClientAuth, int, error) {
+
+	filter.Sorts = append(filter.Sorts, query.SortOption{Column: "id", IsASC: true})
+	rQuery, rParams := c.converter.ConvertListOptionsToQuery(filter, fmt.Sprintf("SELECT id,password FROM %s", c.tableName))
+	filter.Pagination = nil
+	filter.Sorts = nil
+	cQuery, cParams := c.converter.ConvertListOptionsToQuery(filter, fmt.Sprintf("SELECT COUNT(id) FROM %s", c.tableName))
+	var count = 0
+	if err := c.db.Get(&count, cQuery, cParams...); err != nil {
+		return nil, 0, err
+	}
+	var result = []*ClientAuth{}
+	err := c.db.Select(&result, rQuery, rParams...)
+	return result, count, err
+}
+
+func (c *DatabaseProvider) Get(id string) (*ClientAuth, error) {
+	result := &ClientAuth{}
+	err := c.db.Get(result, fmt.Sprintf("SELECT id, password FROM %s WHERE id = ?", c.tableName), id)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return result, err
+}
+
+func (c *DatabaseProvider) Add(client *ClientAuth) (bool, error) {
+	if err := validateStorableCredential(client); err != nil {
+		return false, err
+	}
+	_, err := c.db.NamedExec(fmt.Sprintf("INSERT INTO %s (id, password) VALUES (:id, :password)", c.tableName), client)
+	if err != nil {
+		// Check for client already exists error
+		if sqlite.IsConstraintErr(err) {
+			return false, nil
+		}
+		var mysqlErr *mysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntryErrorCode {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (c *DatabaseProvider) Update(client *ClientAuth) error {
+	if err := validateStorableCredential(client); err != nil {
+		return err
+	}
+	_, err := c.db.NamedExec(fmt.Sprintf("UPDATE %s SET password = :password WHERE id = :id", c.tableName), client)
+	return err
+}
+
+func (c *DatabaseProvider) Delete(id string) error {
+	_, err := c.db.Exec(fmt.Sprintf("DELETE FROM %s WHERE id = ?", c.tableName), id)
+	return err
+}
+
+func (c *DatabaseProvider) IsWriteable() bool {
+	return true
+}
+
+func (c *DatabaseProvider) Source() enums.ProviderSource {
+	return enums.ProviderSourceDB
+}

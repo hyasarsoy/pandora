@@ -1,0 +1,103 @@
+name: docs
+
+# Build the mkdocs-material site from this repo and publish the static
+# output to proxiport/proxiport.github.io, which is served at
+# https://docs.proxiport.net/ (CNAME alias of proxiport.github.io).
+#
+# Requires a repository secret DOCS_DEPLOY_TOKEN containing a
+# fine-grained personal-access-token owned by `proximile` and scoped to
+# proxiport/proxiport.github.io with the "Contents: read and write"
+# permission. The token has no other powers (no admin, no actions,
+# no other repos).
+#
+# When the secret is unset, the build still runs (so syntax errors in
+# docs are caught) but the publish step is skipped cleanly — no
+# misleading red X for an obviously-unconfigured first run.
+#
+# Two jobs. `build` installs the docs toolchain and runs it, and has no
+# secret. `publish` holds the token and runs no code from this repo or from
+# a Python package: it only pushes the directory `build` produced.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - ".github/docs/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Locked versions, checked against their recorded hashes.
+      - name: Install the docs toolchain
+        run: pip install --require-hashes -r .github/docs/requirements.txt
+
+      - name: Build docs
+        run: mkdocs build --strict --site-dir _site
+
+      - name: Hand the site to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site
+          path: _site/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DOCS_DEPLOY_TOKEN: ${{ secrets.DOCS_DEPLOY_TOKEN }}
+    steps:
+      - name: Fetch the built site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-site
+          path: _site
+
+      - name: Publish to proxiport/proxiport.github.io
+        if: env.DOCS_DEPLOY_TOKEN != ''
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          personal_token: ${{ secrets.DOCS_DEPLOY_TOKEN }}
+          external_repository: proxiport/proxiport.github.io
+          publish_branch: main
+          publish_dir: ./_site
+          keep_files: false
+          # Republish as an orphan commit every time, so the docs-site
+          # history is always exactly the latest deploy. We want this
+          # because (a) docs are build output, not source; history
+          # belongs on the source repo, and (b) a fresh orphan commit
+          # rotates out any historical content we'd rather not keep.
+          force_orphan: true
+          user_name: proximile
+          user_email: 191914090+proximile@users.noreply.github.com
+          commit_message: |
+            docs: deploy from ${{ github.repository }}@${{ github.sha }}
+          cname: docs.proxiport.net
+
+      - name: Note skipped publish
+        if: env.DOCS_DEPLOY_TOKEN == ''
+        run: |
+          echo "::notice::DOCS_DEPLOY_TOKEN secret not set; built but did not publish. Set the secret and re-run via workflow_dispatch."

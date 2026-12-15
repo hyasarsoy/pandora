@@ -1,0 +1,15 @@
+type: object
+properties:
+  auth_provider:
+    type: string
+    description: The login method. Always `built-in`.
+  settings_uri:
+    type: string
+    description: Always empty. Kept so that existing clients keep working.
+  device_settings_uri:
+    type: string
+    description: Always empty. Kept so that existing clients keep working.
+  max_token_lifetime:
+    type: integer
+    description: The `max_token_lifetime` setting of the `[api]` section, in hours.
+description: Response returned by the `/auth/provider` endpoint
