@@ -1,0 +1,2 @@
+# The templates are pieces of one POSIX sh script, assembled by server/pairing.
+shell=sh

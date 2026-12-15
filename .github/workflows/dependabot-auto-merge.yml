@@ -9,6 +9,12 @@ name: dependabot-auto-merge
 # the branch-protection required checks are green, so a bump that breaks
 # the build is never merged. Depends on the repo's "Allow auto-merge"
 # setting being on.
+#
+# Pandora: without branch protection, "auto-merge" merges at once, before
+# any check has run, which put an unchecked dependency bump on main. So this
+# workflow does nothing until the repository variable DEPENDABOT_AUTOMERGE is
+# "true". Set it only after main requires the ci checks to pass
+# (Settings > Rules or Branches).
 
 on: pull_request
 
@@ -22,7 +28,7 @@ jobs:
       pull-requests: write
     # Check the PR's author, not whoever triggered this run: github.actor
     # can be dependabot on a run that another user caused.
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: vars.DEPENDABOT_AUTOMERGE == 'true' && github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
       - name: Fetch Dependabot metadata
         id: meta
