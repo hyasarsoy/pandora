@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/proximile/proxiport/server/api"
+	"github.com/proximile/proxiport/server/pairing"
 	chshare "github.com/proximile/proxiport/share"
 )
 
@@ -30,7 +31,7 @@ func (al *APIListener) handleGetStatus(w http.ResponseWriter, req *http.Request)
 		"fingerprint":               al.fingerprint,
 		"fingerprint_sha256":        al.fingerprintSHA256,
 		"connect_url":               al.config.Server.URL,
-		"pairing_url":               al.config.Server.PairingURL,
+		"pairing_url":               al.pairingURL(req),
 		"clients_auth_source":       al.clientAuthProvider.Source(),
 		"clients_auth_mode":         al.getClientsAuthMode(),
 		"users_auth_source":         al.userService.GetProviderType(),
@@ -49,4 +50,19 @@ func (al *APIListener) handleGetStatus(w http.ResponseWriter, req *http.Request)
 	})
 
 	al.writeJSONResponse(w, http.StatusOK, response)
+}
+
+// pairingURL is where machines fetch their installer: the built-in pairing
+// service, or the external one of server.pairing_url. Empty when there is none.
+func (al *APIListener) pairingURL(req *http.Request) string {
+	if al.pairingService == nil {
+		return al.config.Server.PairingURL
+	}
+	baseURL, err := pairing.NormalizeBaseURL(al.config.API.BaseURL)
+	if err != nil {
+		if baseURL, err = pairing.BaseURLFromRequest(req); err != nil {
+			return ""
+		}
+	}
+	return baseURL + pairing.RoutePrefix
 }

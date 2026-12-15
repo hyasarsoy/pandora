@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/proximile/proxiport/server/api"
+	"github.com/proximile/proxiport/server/auditlog"
+	"github.com/proximile/proxiport/server/clientsauth"
+	"github.com/proximile/proxiport/server/pairing"
 )
 
 const (
@@ -58,6 +61,10 @@ type pairingDepositResponse struct {
 // server-to-server, where the browser same-origin policy does not apply, then
 // return the pairing code and installer commands to the browser.
 func (al *APIListener) handlePostPairing(w http.ResponseWriter, req *http.Request) {
+	if al.pairingService != nil {
+		al.handlePostBuiltInPairing(w, req)
+		return
+	}
 	pairingURL := strings.TrimRight(al.config.Server.PairingURL, "/")
 	if pairingURL == "" {
 		al.jsonErrorResponseWithDetail(w, http.StatusConflict, ErrCodePairingDisabled,
@@ -131,4 +138,72 @@ func (al *APIListener) handlePostPairing(w http.ResponseWriter, req *http.Reques
 	}
 
 	al.writeJSONResponse(w, http.StatusOK, api.NewSuccessPayload(depResp))
+}
+
+// handlePostBuiltInPairing creates a pairing code with the built-in pairing
+// service. Unlike a deposit to an external service, nothing is taken on trust:
+// the credentials must be those of an existing client authentication, and the
+// connect URL and fingerprint must be this server's, so a pairing code can
+// only ever install an agent that connects here with a valid credential.
+func (al *APIListener) handlePostBuiltInPairing(w http.ResponseWriter, req *http.Request) {
+	var depReq pairingDepositRequest
+	if err := parseRequestBody(req.Body, &depReq); err != nil {
+		al.jsonError(w, err)
+		return
+	}
+
+	if !al.isOwnConnectURL(depReq.ConnectURL) {
+		al.jsonErrorResponseWithTitle(w, http.StatusBadRequest, "connect_url must be one of the URLs of server.url.")
+		return
+	}
+	if depReq.Fingerprint != al.fingerprint && depReq.Fingerprint != al.fingerprintSHA256 {
+		al.jsonErrorResponseWithTitle(w, http.StatusBadRequest, "fingerprint must be the fingerprint of this server.")
+		return
+	}
+	clientAuth, err := al.clientAuthProvider.Get(depReq.ClientID)
+	if err != nil {
+		al.jsonErrorResponse(w, http.StatusInternalServerError, err)
+		return
+	}
+	if clientAuth == nil || !clientsauth.VerifyPassword(clientAuth.Password, []byte(depReq.Password)) {
+		al.jsonErrorResponseWithTitle(w, http.StatusBadRequest, "client_id and password must be the credentials of an existing client authentication.")
+		return
+	}
+
+	baseURL, err := pairing.NormalizeBaseURL(al.config.API.BaseURL)
+	if err != nil {
+		if baseURL, err = pairing.BaseURLFromRequest(req); err != nil {
+			al.jsonErrorResponseWithTitle(w, http.StatusBadRequest, "Cannot tell the address of this server: set api.base_url.")
+			return
+		}
+	}
+
+	resp, err := al.pairingService.Create(pairing.Deposit{
+		ConnectURL:  depReq.ConnectURL,
+		Fingerprint: depReq.Fingerprint,
+		ClientID:    depReq.ClientID,
+		Password:    depReq.Password,
+		BaseURL:     baseURL,
+	})
+	if err != nil {
+		al.jsonErrorResponseWithTitle(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	al.auditLog.Entry(auditlog.ApplicationClientPairing, auditlog.ActionCreate).
+		WithHTTPRequest(req).
+		WithID(depReq.ClientID).
+		Save()
+
+	w.Header().Set("Cache-Control", "no-store")
+	al.writeJSONResponse(w, http.StatusOK, api.NewSuccessPayload(resp))
+}
+
+func (al *APIListener) isOwnConnectURL(connectURL string) bool {
+	for _, u := range al.config.Server.URL {
+		if connectURL == u {
+			return true
+		}
+	}
+	return false
 }

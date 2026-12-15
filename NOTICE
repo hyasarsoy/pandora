@@ -1,3 +1,22 @@
+Pandora
+=======
+
+Pandora is a distribution of ProxiPort (github.com/proximile/proxiport),
+licensed like it under the GNU Affero General Public License v3.0
+(AGPL-3.0-or-later). The changes Pandora makes to ProxiPort are in the
+history of github.com/hyasarsoy/pandora. Among them:
+
+- server/pairing builds the pairing service into the server. Its installer,
+  update and uninstall scripts (server/pairing/templates) come from the
+  ProxiPort pairing service (github.com/proximile/proxiport-pairing,
+  AGPL-3.0-or-later, commit ae3f88e), itself a continuation of rport-pairing
+  (CloudRadar GmbH, 2022) and openrport/rport-pairing (the openrport
+  authors, 2023-2025), which were MIT licensed. Pandora changed where the
+  scripts download the agent from.
+
+The notice of ProxiPort follows.
+
+
 ProxiPort
 =========
 

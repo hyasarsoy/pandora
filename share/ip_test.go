@@ -1,6 +1,8 @@
 package chshare
 
 import (
+	"crypto/tls"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -113,4 +115,37 @@ func TestSetTrustedProxies(t *testing.T) {
 	assert.Error(t, SetTrustedProxies([]string{"not-an-ip"}))
 	assert.Error(t, SetTrustedProxies([]string{"10.0.0.0/33"}))
 	assert.NoError(t, SetTrustedProxies(nil))
+}
+
+func TestIsHTTPS(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		TrustedProxies []string
+		RemoteAddr     string
+		TLS            bool
+		Proto          string
+		Expected       bool
+	}{
+		{Name: "plain http", RemoteAddr: "192.0.2.1:1234", Expected: false},
+		{Name: "tls", RemoteAddr: "192.0.2.1:1234", TLS: true, Expected: true},
+		{Name: "header from untrusted peer", RemoteAddr: "192.0.2.1:1234", Proto: "https", Expected: false},
+		{Name: "header from trusted proxy", TrustedProxies: []string{"127.0.0.1"}, RemoteAddr: "127.0.0.1:1234", Proto: "https", Expected: true},
+		{Name: "first value of a list", TrustedProxies: []string{"127.0.0.1"}, RemoteAddr: "127.0.0.1:1234", Proto: "https, http", Expected: true},
+		{Name: "http from trusted proxy", TrustedProxies: []string{"127.0.0.1"}, RemoteAddr: "127.0.0.1:1234", Proto: "http", Expected: false},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			require.NoError(t, SetTrustedProxies(tc.TrustedProxies))
+			t.Cleanup(func() { _ = SetTrustedProxies(nil) })
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			r.RemoteAddr = tc.RemoteAddr
+			if tc.TLS {
+				r.TLS = &tls.ConnectionState{}
+			}
+			if tc.Proto != "" {
+				r.Header.Set("X-Forwarded-Proto", tc.Proto)
+			}
+			assert.Equal(t, tc.Expected, IsHTTPS(r))
+		})
+	}
 }

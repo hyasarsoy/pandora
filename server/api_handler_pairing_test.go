@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/proximile/proxiport/server/chconfig"
+	"github.com/proximile/proxiport/server/clientsauth"
+	"github.com/proximile/proxiport/server/pairing"
 )
 
 func newPairingListener(t *testing.T, pairingURL string) *APIListener {
@@ -112,4 +114,72 @@ func TestHandlePostPairing_UnreachableMapsToBadGateway(t *testing.T) {
 	al.handlePostPairing(w, req)
 
 	require.Equal(t, http.StatusBadGateway, w.Code, w.Body.String())
+}
+
+func newBuiltInPairingListener(t *testing.T) *APIListener {
+	t.Helper()
+	cfg := &chconfig.Config{}
+	cfg.Server.URL = []string{"https://pandora.example.com:8080"}
+	cfg.API.BaseURL = "https://pandora.example.com"
+	cfg.Pairing = pairing.Config{Enabled: true}
+	require.NoError(t, cfg.Pairing.ParseAndValidate(t.TempDir()))
+	hash, err := clientsauth.HashPassword("agent-password-1")
+	require.NoError(t, err)
+	al := &APIListener{
+		Server: &Server{
+			config:             cfg,
+			clientAuthProvider: clientsauth.NewSingleProvider("agent-1", hash),
+		},
+		fingerprint:       "aa:bb",
+		fingerprintSHA256: "SHA256:xyz",
+		pairingService:    pairing.New(cfg.Pairing, nil, nil),
+	}
+	al.Logger = testLog
+	return al
+}
+
+// The built-in service only hands out codes for this server and for
+// credentials of an existing client authentication.
+func TestHandlePostPairing_BuiltIn(t *testing.T) {
+	al := newBuiltInPairingListener(t)
+	valid := pairingDepositRequest{
+		ConnectURL:  "https://pandora.example.com:8080",
+		Fingerprint: "SHA256:xyz",
+		ClientID:    "agent-1",
+		Password:    "agent-password-1",
+	}
+	post := func(d pairingDepositRequest) *httptest.ResponseRecorder {
+		body, err := json.Marshal(d) //nolint:gosec // a test credential
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/pairing", strings.NewReader(string(body)))
+		w := httptest.NewRecorder()
+		al.handlePostPairing(w, req)
+		return w
+	}
+
+	w := post(valid)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var env struct {
+		Data pairing.Response `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+	assert.Len(t, env.Data.PairingCode, pairing.CodeLength)
+	assert.Contains(t, env.Data.Installers.Linux, "https://pandora.example.com/pairing/"+env.Data.PairingCode)
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+
+	other := valid
+	other.Fingerprint = "aa:bb"
+	assert.Equal(t, http.StatusOK, post(other).Code, "the legacy fingerprint is accepted too")
+
+	for name, mutate := range map[string]func(*pairingDepositRequest){
+		"foreign connect url": func(d *pairingDepositRequest) { d.ConnectURL = "https://attacker.example.com:8080" },
+		"foreign fingerprint": func(d *pairingDepositRequest) { d.Fingerprint = "SHA256:other" },
+		"unknown client":      func(d *pairingDepositRequest) { d.ClientID = "agent-2" },
+		"wrong password":      func(d *pairingDepositRequest) { d.Password = "guess" },
+	} {
+		d := valid
+		mutate(&d)
+		w := post(d)
+		assert.Equal(t, http.StatusBadRequest, w.Code, "%s: %s", name, w.Body.String())
+	}
 }

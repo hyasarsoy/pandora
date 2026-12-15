@@ -26,6 +26,7 @@ import (
 	"github.com/proximile/proxiport/server/notifications/channels/scriptRunner"
 	"github.com/proximile/proxiport/server/notifications/channels/toLog"
 	notificationsSQLite "github.com/proximile/proxiport/server/notifications/repository/sqlite"
+	"github.com/proximile/proxiport/server/pairing"
 
 	"github.com/proximile/proxiport/server/api/authorization"
 	"github.com/proximile/proxiport/server/api/session"
@@ -61,6 +62,8 @@ type APIListener struct {
 
 	fingerprint       string
 	fingerprintSHA256 string
+	// pairingService is the built-in pairing service, nil when it is off.
+	pairingService    *pairing.Service
 	apiSessions       *session.Cache
 	router            *mux.Router
 	httpServer        *chshare.HTTPServer
@@ -327,6 +330,16 @@ func NewAPIListener(
 			time.Duration(config.API.BanTime)*time.Second,
 			a.Logger,
 		)
+	}
+
+	if config.Pairing.Enabled {
+		// A wrong pairing code counts like a failed login of the API.
+		var bans pairing.BanList
+		if a.bannedIPs != nil {
+			bans = a.bannedIPs
+		}
+		a.pairingService = pairing.New(config.Pairing, bans, a.Infof)
+		a.Infof("Built-in pairing service enabled")
 	}
 
 	if config.API.AccessLogFile != "" {

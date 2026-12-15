@@ -373,43 +373,69 @@ Connect-URL list live — both are needed when configuring agents.
 
 ### Install
 
-The fastest way to bring up a new agent is the **pairing service** at
-[`pairing.proxiport.net`](https://pairing.proxiport.net/): the operator
-posts the agent's credentials, the service mints a one-shot pairing
-code, the agent host downloads and runs the installer
+The fastest way to bring up a new agent is the **pairing service built
+into the server**. On **Settings → Client Access**, **Add credential**
+creates a credential for the new agent and a one-shot pairing code. The
+agent host downloads and runs the installer from your own server:
 
 ```sh
-curl https://pairing.proxiport.net/<code> > proxiport-installer.sh
+curl https://pandora.example.com/pairing/<code> > proxiport-installer.sh
 sudo sh proxiport-installer.sh
 ```
 
 and the installer drops a working binary plus `proxiport.conf` into
 place. Installer switches go on the second line, for example
-`sudo sh proxiport-installer.sh -o`. Source for the pairing service: <https://github.com/proximile/proxiport-pairing>.
+`sudo sh proxiport-installer.sh -x`.
 
-When you generate a pairing code from the web UI, the server brokers the
-request: the browser posts to `POST /api/v1/pairing` on your own server
-(same origin, using your session), and the server forwards it to the pairing
-service. This means pairing works from any deployment's own hostname, and
-your server needs outbound network access to `pairing_url` (the
-`pairing.proxiport.net` default, or your own instance). Set `pairing_url = ""`
-in the `[server]` section to turn pairing off. The **Add credential**
-dialog on **Settings → Client Access** then skips the pairing step: once
-the credential is created it shows the new agent's `[client]` settings,
-password included, with a copy button, and closes when you choose
-**Done**. The password is not shown again. The server answers
-`POST /api/v1/pairing` with `409 ERR_CODE_PAIRING_DISABLED`.
+No external service is involved:
+
+- The server creates the code itself. Codes have 12 characters, work once
+  and expire after `pairing.code_ttl` (five minutes by default). They are
+  kept in memory only.
+- A code is only created for the credentials of an existing client
+  authentication, for one of the URLs in `server.url` and for the
+  fingerprint of this server, so a code can only ever install an agent that
+  connects to this server.
+- The installer is served at `<api.base_url>/pairing/<code>` without a
+  login: the code is the secret. A wrong code counts as a failed login of
+  the API (`api.max_failed_login`, `api.ban_time`), and the pairing routes
+  are rate limited per IP address. Set `api.base_url`; without it the
+  address the request came in on is used.
+
+Where the installer downloads the agent from:
+
+- **From your server**, when `pairing.releases_dir`
+  (`<data_dir>/releases` by default) holds a release. Put the files of a
+  release into a directory named after its tag, for example
+  `/var/lib/proxiport/releases/v1.2.3/checksums.txt` and the archives it
+  lists. Verify them first, see [Verify a release](#verify-a-release).
+  The server serves only the files `checksums.txt` lists, and the
+  installer checks their SHA-256. The machines being paired then need to
+  reach nothing but your server, which suits servers without internet
+  access. The signature of the release is not checked again on each
+  machine: the installer came from the same server over HTTPS.
+- **From the GitHub releases** of `pairing.release_repo`
+  (`hyasarsoy/pandora`) otherwise. The installer checks the release
+  against its signed checksums, as described in
+  [Verify a release](#verify-a-release). If `cosign` is not installed it
+  downloads a pinned cosign release for the check (about 150 MB) and
+  deletes it afterwards.
+
+A file given with `-z` is installed with neither check, so verify it
+yourself first.
+
+To forward deposits to an external pairing service such as
+<https://github.com/proximile/proxiport-pairing> instead, set
+`pairing.enabled = false` and `server.pairing_url`. With neither, the
+**Add credential** dialog skips the pairing step: once the credential is
+created it shows the new agent's `[client]` settings, password included,
+with a copy button, and closes when you choose **Done**. The password is
+not shown again. The server answers `POST /api/v1/pairing` with
+`409 ERR_CODE_PAIRING_DISABLED`.
 
 To bring an agent up over Tor or a VPN from the start, the installer takes
 `-o` and `-e`; see [Installing with the pairing
 script](anonymous-transport.md#installing-with-the-pairing-script).
-
-The installer downloads the agent's release tarball and checks it against
-the release's signed checksums before it installs anything, as described
-in [Verify a release](#verify-a-release). If `cosign` is not installed it
-downloads a pinned cosign release for the check (about 150 MB) and
-deletes it afterwards. A file given with `-z` is the exception: it is
-installed with neither check, so verify it yourself first.
 
 #### Installer switches
 
@@ -442,7 +468,7 @@ For a Windows agent, the pairing dialog also shows a PowerShell command.
 Run it in an elevated PowerShell:
 
 ```powershell
-iwr https://pairing.proxiport.net/<code> -OutFile proxiport-installer.ps1
+iwr https://pandora.example.com/pairing/<code> -OutFile proxiport-installer.ps1
 powershell -ExecutionPolicy Bypass -File .\proxiport-installer.ps1
 ```
 
@@ -456,14 +482,15 @@ accepted and has no effect. It has no Tor or proxy switches yet.
 
 #### Updating an agent
 
-The pairing service also serves an updater. It needs no pairing code:
+The server also serves an updater at `/pairing/update`. It needs no pairing code:
 
 ```sh
-curl https://pairing.proxiport.net/update -o proxiport-update.sh
+curl https://pandora.example.com/pairing/update -o proxiport-update.sh
 sudo sh proxiport-update.sh
 ```
 
-It downloads the latest agent release, checks it the same way as the
+It downloads the release the server offers (the newest one in
+`pairing.releases_dir`, or the latest GitHub release), checks it the same way as the
 installer, replaces the binary and restarts the service. Unless the
 agent already has full sudo rights, it asks whether to grant them, and if
 `proxiport.conf` has no `[remote-scripts]` section it asks whether to
@@ -473,7 +500,7 @@ for example `sudo sh proxiport-update.sh -n -d`. It also takes `-k`
 and `-z <url>`, which installs a `.deb` or `.rpm` from that URL with
 neither check. `-u` does not update: it uninstalls the agent and removes
 its configuration and logs. On Windows, fetch
-`https://pairing.proxiport.net/update` with `iwr` and run it the same
+`https://pandora.example.com/pairing/update` with `iwr` and run it the same
 way as the installer.
 
 The agent ships in the same three package formats as the server, plus

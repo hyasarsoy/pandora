@@ -91,3 +91,25 @@ func RemoteIP(r *http.Request) string {
 	// fall back to the socket peer.
 	return peer
 }
+
+// IsHTTPS reports whether the client reached the server over HTTPS: directly
+// over TLS, or through a configured trusted proxy (see SetTrustedProxies) that
+// says so in X-Forwarded-Proto. The header is ignored from any other peer.
+func IsHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	peer := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		peer = host
+	}
+	peerIP := net.ParseIP(peer)
+	if peerIP == nil || !isTrustedProxy(peerIP) {
+		return false
+	}
+	proto := r.Header.Get("X-Forwarded-Proto")
+	if i := strings.IndexByte(proto, ','); i >= 0 {
+		proto = proto[:i]
+	}
+	return strings.EqualFold(strings.TrimSpace(proto), "https")
+}

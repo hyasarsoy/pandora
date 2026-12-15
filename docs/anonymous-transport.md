@@ -222,7 +222,7 @@ curl is missing.
 
 ```sh
 # Tor, fail closed.
-curl --proxy socks5h://127.0.0.1:9050 https://pairing.proxiport.net/<code> -o proxiport-installer.sh
+curl --proxy socks5h://127.0.0.1:9050 https://pandora.example.com/pairing/<code> -o proxiport-installer.sh
 sudo sh proxiport-installer.sh -o
 
 # A VPN sidecar's proxy, then Tor, then — visibly — the open internet.

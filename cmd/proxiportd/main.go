@@ -24,6 +24,7 @@ import (
 	"github.com/proximile/proxiport/server/api/message"
 	auditlog "github.com/proximile/proxiport/server/auditlog/config"
 	"github.com/proximile/proxiport/server/chconfig"
+	"github.com/proximile/proxiport/server/pairing"
 	chshare "github.com/proximile/proxiport/share"
 	"github.com/proximile/proxiport/share/files"
 )
@@ -50,7 +51,7 @@ const (
 	DefaultLogCompress                      = true
 	DefaultRunRemoteCmdTimeoutSec           = 60
 	DefaultMonitoringDataStorageDuration    = "7d"
-	DefaultPairingURL                       = "https://pairing.proxiport.net"
+	DefaultPairingURL                       = ""
 )
 
 var (
@@ -409,6 +410,9 @@ func init() {
 	viperCfg.SetDefault("server.client_login_wait", 2)
 	viperCfg.SetDefault("server.max_failed_login", 5)
 	viperCfg.SetDefault("server.pairing_url", DefaultPairingURL)
+	viperCfg.SetDefault("pairing.enabled", true)
+	viperCfg.SetDefault("pairing.code_ttl", pairing.DefaultCodeTTL)
+	viperCfg.SetDefault("pairing.release_repo", pairing.DefaultReleaseRepo)
 	viperCfg.SetDefault("server.ban_time", 3600)
 	viperCfg.SetDefault("server.jobs_max_results", 10000)
 	viperCfg.SetDefault("server.tls_min", "1.3")

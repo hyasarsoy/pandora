@@ -24,6 +24,7 @@ import (
 
 	"github.com/proximile/proxiport/db/sqlite"
 	"github.com/proximile/proxiport/server/caddy"
+	"github.com/proximile/proxiport/server/pairing"
 
 	"github.com/proximile/proxiport/share/files"
 
@@ -363,6 +364,7 @@ type Config struct {
 	Monitoring    MonitoringConfig    `mapstructure:"monitoring"`
 	Notifications NotificationsConfig `mapstructure:"notifications"`
 	KeyProvider   keyprovider.Config  `mapstructure:"key_provider"`
+	Pairing       pairing.Config      `mapstructure:"pairing"`
 }
 
 var (
@@ -487,6 +489,13 @@ func (c *Config) ParseAndValidate(mLog *logger.MemLogger) error {
 
 	if c.Server.DataDir == "" {
 		return errors.New("'data directory path' cannot be empty")
+	}
+
+	if err := c.Pairing.ParseAndValidate(c.Server.DataDir); err != nil {
+		return err
+	}
+	if c.Pairing.Enabled && c.Server.PairingURL != "" {
+		return errors.New("server.pairing_url and the built-in pairing service exclude each other: set pairing.enabled = false to forward deposits to server.pairing_url")
 	}
 
 	// Resolve the at-rest encryption key provider. A misconfigured or

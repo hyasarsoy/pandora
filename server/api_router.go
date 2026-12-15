@@ -10,6 +10,7 @@ import (
 
 	"github.com/proximile/proxiport/server/api/middleware"
 	"github.com/proximile/proxiport/server/api/users"
+	"github.com/proximile/proxiport/server/pairing"
 	"github.com/proximile/proxiport/server/routes"
 	"github.com/proximile/proxiport/share/requestlog"
 	"github.com/proximile/proxiport/share/security"
@@ -247,6 +248,17 @@ func (al *APIListener) initRouter() {
 
 	authRouter := api.PathPrefix(routes.AuthRoutesPrefix).Subrouter()
 	authRouter.HandleFunc(routes.AuthProviderRoute, al.handleGetAuthProvider).Methods(http.MethodGet)
+
+	if al.pairingService != nil {
+		// The scripts and releases for the machines being paired, outside of
+		// the API and its login. Without api.base_url they are built for the
+		// address each request came in on.
+		baseURL, err := pairing.NormalizeBaseURL(al.config.API.BaseURL)
+		if err != nil {
+			baseURL = ""
+		}
+		al.pairingService.RegisterRoutes(r, baseURL)
+	}
 
 	docRoot := al.config.API.DocRoot
 	if docRoot != "" {
