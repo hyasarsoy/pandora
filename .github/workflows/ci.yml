@@ -148,7 +148,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.12.2
+          version: v2.16.0
           args: --timeout=5m
 
       # Known-vulnerability scan of the module (deps + the stdlib of the Go
@@ -228,7 +228,7 @@ jobs:
         if: matrix.goos == 'windows' || matrix.goos == 'darwin'
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.12.2
+          version: v2.16.0
           args: --timeout=8m ./client/...
 
   frontend:
