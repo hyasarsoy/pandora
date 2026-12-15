@@ -32,6 +32,7 @@ import (
 	"github.com/proximile/proxiport/server/cgroups"
 	"github.com/proximile/proxiport/server/chconfig"
 	"github.com/proximile/proxiport/server/clients"
+	"github.com/proximile/proxiport/server/clients/clienttunnel"
 	"github.com/proximile/proxiport/server/clientsauth"
 	"github.com/proximile/proxiport/server/monitoring"
 	"github.com/proximile/proxiport/server/ports"
@@ -255,6 +256,12 @@ func NewServer(ctx context.Context, config *chconfig.Config, opts *ServerOpts) (
 	if err != nil {
 		return nil, err
 	}
+
+	// The browser terminal of ssh tunnels checks its users with the API
+	// listener. The client service shares this configuration with every
+	// tunnel proxy it starts.
+	s.config.Server.InternalTunnelProxyConfig.SSHTerminal = s.apiListener
+	s.config.Server.InternalTunnelProxyConfig.SSHTerminalTickets = clienttunnel.NewSSHTerminalTickets()
 
 	s.capabilities = capabilities.NewServerCapabilities(&config.Monitoring)
 

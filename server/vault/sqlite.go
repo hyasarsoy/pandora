@@ -262,7 +262,7 @@ func (p *SqliteProvider) GetByID(ctx context.Context, id int) (val StoredValue, 
 func (p *SqliteProvider) List(ctx context.Context, lo *query.ListOptions) ([]ValueKey, error) {
 	values := []ValueKey{}
 
-	q := "SELECT `id`, `client_id`, `created_by`, `created_at`, `key` FROM `values`"
+	q := "SELECT `id`, `client_id`, `required_group`, `created_by`, `created_at`, `key` FROM `values`"
 
 	q, params := p.converter.ConvertListOptionsToQuery(lo, q)
 

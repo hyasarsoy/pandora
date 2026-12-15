@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { page } from '$app/state';
   import { apiGet, apiPut, apiPost, apiDelete, ApiException } from '#lib/api.ts';
-  import type { Tunnel } from '#lib/types.ts';
+  import type { ServerStatus, Tunnel } from '#lib/types.ts';
   import { getClientContext } from '#lib/clientContext.ts';
   import { tunnelPublicUrl, fmtIdle } from '#lib/clientData.ts';
   import { fmtRelative } from '#lib/format.ts';
@@ -78,6 +78,22 @@
   function tlsProxyAvailable(): boolean {
     const s = effectiveScheme();
     return s === 'http' || s === 'https';
+  }
+
+  // The browser terminal: a ssh tunnel behind the server's tunnel proxy,
+  // which hands it to guacd. Offered only when the server has both.
+  let sshTerminalEnabled = $state(false);
+  let browserTerminal = $state(false);
+  $effect(() => {
+    untrack(() => {
+      apiGet<ServerStatus>('/status')
+        .then((s) => { sshTerminalEnabled = !!s?.ssh_terminal_enabled; })
+        .catch(() => { sshTerminalEnabled = false; });
+    });
+  });
+
+  function browserTerminalAvailable(): boolean {
+    return sshTerminalEnabled && effectiveScheme() === 'ssh';
   }
 
   // A plain http:// tunnel with no TLS in front of it: the traffic between the
@@ -244,6 +260,29 @@
     return (t.scheme || t.protocol) === 'ssh';
   }
 
+  // Opens the browser terminal of a ssh tunnel. The API hands out a ticket
+  // that opens the terminal once, within a minute, for the signed-in user.
+  // The window is opened before the request, so that popup blockers let it
+  // through, and is cut off from this page before it loads the terminal.
+  async function openTerminal(t: Tunnel) {
+    const id = page.params.id;
+    if (!id || !t.id) return;
+    const win = window.open('about:blank', '_blank');
+    try {
+      const res = await apiPost<{ ticket: string }>(`/clients/${id}/tunnels/${encodeURIComponent(String(t.id))}/terminal`);
+      const url = `${localUrl(t).replace(/\/+$/, '')}/?ticket=${encodeURIComponent(res.ticket)}`;
+      if (win) {
+        win.opener = null;
+        win.location.replace(url);
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      win?.close();
+      pushToast('bad', 'Could not open the terminal: ' + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+
   // The remote endpoint the tunnel forwards to on the client side.
   function remoteUrl(t: Tunnel): string {
     const r = (t as any).rport ?? '';
@@ -279,6 +318,9 @@
       }
       const autoClose = buildAutoClose();
       if (autoClose) params.set('auto-close', autoClose);
+      if (browserTerminal && browserTerminalAvailable()) {
+        params.set('http_proxy', 'true');
+      }
       if (tlsProxy && tlsProxyAvailable()) {
         params.set('http_proxy', 'true');
         if (tlsHostname.trim()) params.set('host_header', tlsHostname.trim());
@@ -305,6 +347,7 @@
           // "Only my current IP address" is a choice, not an address: keep
           // the choice, so that using the entry looks the address up again.
           if (aclMode === 'current') furtherOptions.acl_mode = ACL_MODE_CURRENT;
+          if (browserTerminal && browserTerminalAvailable()) furtherOptions.http_proxy = true;
           if (tlsProxy && tlsProxyAvailable()) {
             furtherOptions.http_proxy = true;
             if (tlsHostname.trim()) furtherOptions.host_header = tlsHostname.trim();
@@ -482,6 +525,20 @@
                 <span class="block text-slate-400 mb-1">Port</span>
                 <input type="number" min="1" max="65535" bind:value={remotePort} class="font-mono" required />
               </label>
+            </div>
+          {/if}
+
+          {#if browserTerminalAvailable()}
+            <div class="pt-3 border-t border-pp-border space-y-1">
+              <label class="text-xs flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" bind:checked={browserTerminal} />
+                <span>Open in the browser terminal</span>
+              </label>
+              <p class="text-xs text-slate-400/80 max-w-xl">
+                The public port then serves a web terminal over HTTPS instead of plain SSH. Only signed-in
+                users who may open tunnels to this client can use it, with a credential they type in or one
+                stored in the vault under the key <span class="font-mono">ssh:&lt;username&gt;</span>.
+              </p>
             </div>
           {/if}
 
@@ -681,7 +738,10 @@
               <td class="text-slate-400">{fmtIdle(t.idle_timeout_minutes)}</td>
               <td class="text-slate-400">{fmtRelative(t.created_at)}</td>
               <td class="whitespace-nowrap">
-                {#if isSsh(t)}
+                {#if isSsh(t) && t.http_proxy}
+                  <button class="btn btn-ghost" title="Open the browser terminal" aria-label={`Open terminal of tunnel ${t.id}`}
+                    onclick={() => openTerminal(t)}>Terminal</button>
+                {:else if isSsh(t)}
                   <button class="btn btn-ghost" title="Copy ssh command" aria-label={`Copy SSH command for tunnel ${t.id}`}
                     onclick={() => copyToClipboard(sshCommandFor(serverHost || t.lhost || '', t.lport), 'SSH command copied.')}>Copy SSH</button>
                 {:else}

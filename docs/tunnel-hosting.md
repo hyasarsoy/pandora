@@ -359,6 +359,57 @@ operator types the password into the login form, which posts it to
 are the standard Guacamole layout codes (e.g. `en-us-qwerty`,
 `de-de-qwertz`, `fr-fr-azerty`).
 
+The Guacamole JavaScript client (`guacamole-common-js` 1.5.0, Apache
+License 2.0) is built into `proxiportd` and served by the tunnel proxy
+itself, so the browser loads no script from a CDN.
+
+## Browser SSH terminal via guacd
+
+With the same `guacd` set-up, a ssh tunnel can open as a terminal in the
+browser. In the web UI, choose the SSH service and tick "Open in the
+browser terminal"; the checkbox appears when the server has both the
+tunnel proxy and `guacd_address` configured. Through the API, create the
+tunnel with `scheme=ssh&http_proxy=true`. The public port then serves the
+terminal over HTTPS instead of plain SSH.
+
+The terminal opens from the web UI only. The "Terminal" button of an
+active tunnel asks the API for a ticket
+(`POST /api/v1/clients/<client-id>/tunnels/<tunnel-id>/terminal`) and
+opens the tunnel's address with it:
+
+- The ticket is random, single-use, valid for 60 seconds and bound to
+  the signed-in user, the client and the tunnel. The API issues it only
+  to a user with the `tunnels` permission and access to the client, and
+  writes `client.tunnel` / `terminal.open` to the audit log.
+- Redeeming it starts a page session that the terminal pages carry in a
+  form field, not in a cookie. It ends after 30 minutes without use, and
+  8 hours after it began. Each further request checks again that the
+  user still has the `tunnels` permission and access to the client.
+- The websocket to `guacd` opens with a second single-use token that
+  only the connection form hands out, and only for the same origin.
+- The pages send `Content-Security-Policy`, `X-Frame-Options: DENY` and
+  `Referrer-Policy: same-origin`, and are not cached.
+
+The tunnel's ACL still applies in front of all of this, so keep it to the
+addresses of the people who use the terminal.
+
+### Stored credentials
+
+Users who also have the `vault` permission can log in with a credential
+stored in the vault, while the vault is unlocked. Store it with the key
+`ssh:<username>`, for example `ssh:root`, and either the client's id, for
+that client only, or no client id, for all clients. The value is the
+password, or a private key in PEM format (`-----BEGIN ... PRIVATE
+KEY-----`). A vault entry with a required group is offered only to
+members of that group. The secret goes from the server to `guacd` and
+never reaches the browser. Each use is written to the audit log as
+`vault` / `ssh.credential.use`.
+
+Credentials typed into the form are passed to `guacd` and not stored.
+
+The terminal does not check the host key of the ssh server it connects
+to; the connection runs from `guacd` through the tunnel to the client.
+
 ## File reception
 
 A separate but related capability: pushing a file from the server's

@@ -9,6 +9,10 @@ const (
 	ActionExecuteDone  = "execute.done"
 	ActionSuccess      = "success"
 	ActionFailed       = "failed"
+	// ActionTerminalOpen is logged when a user gets a ticket for the browser terminal of a ssh tunnel.
+	ActionTerminalOpen = "terminal.open"
+	// ActionSSHCredentialUse is logged when the browser terminal reads a ssh credential from the vault.
+	ActionSSHCredentialUse = "ssh.credential.use" //nolint:gosec // an audit log action, not a credential
 )
 
 const (

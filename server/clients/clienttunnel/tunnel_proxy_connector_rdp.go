@@ -59,6 +59,7 @@ func (tc *TunnelProxyConnectorRDP) InitRouter(router *mux.Router) *mux.Router {
 	router.Use(tc.handleFormValues)
 
 	router.Handle("/websocket-tunnel", tc.guacWebsocketServer)
+	router.HandleFunc("/js/guacamole-common.min.js", serveGuacamoleCommonJS)
 
 	router.HandleFunc("/", tc.serveIndex)
 	router.HandleFunc("/createToken", tc.serveTunnelStarter)

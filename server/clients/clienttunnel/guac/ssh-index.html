@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>{{ .title }} SSH</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="../css/semantic.css">
+    <link rel="stylesheet" href="../css/tunnel-proxy.css">
+</head>
+
+<body>
+    <div class="wrapper">
+        <div class="connect">
+            <h3 class="ui dividing header">SSH Terminal</h3>
+
+            <form action="/createToken" method="POST" class="ui form" id="sshForm" autocomplete="off">
+                {{ if .hasCredentials }}
+                <div class="field">
+                    <label for="credential">Stored credential</label>
+                    <select class="ui selection dropdown" id="credential" name="credential">
+                        <option value="">Enter credentials manually</option>
+                        {{ range .credentials }}
+                        <option value="{{ .ID }}">{{ .Username }}{{ if .Global }} (all clients){{ end }}</option>
+                        {{ end }}
+                    </select>
+                </div>
+                {{ end }}
+                <div id="manual">
+                    <div class="field">
+                        <label for="username">Username</label>
+                        <input name="username" id="username" placeholder="Username" value="{{ .username }}" autocapitalize="off" spellcheck="false">
+                    </div>
+                    <div class="field">
+                        <label for="password">Password</label>
+                        <input type="password" name="password" id="password" placeholder="Password" autocomplete="off">
+                    </div>
+                    <details class="field">
+                        <summary>Use a private key instead</summary>
+                        <div class="field">
+                            <label for="private-key">Private key (PEM)</label>
+                            <textarea name="private-key" id="private-key" rows="4" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+                        </div>
+                        <div class="field">
+                            <label for="passphrase">Passphrase of the key</label>
+                            <input type="password" name="passphrase" id="passphrase" placeholder="Leave empty if the key has none" autocomplete="off">
+                        </div>
+                    </details>
+                </div>
+
+                <input type="hidden" name="width" id="width" value="">
+                <input type="hidden" name="height" id="height" value="">
+                <input type="hidden" name="font-size" id="font-size" value="{{ index . "font-size" }}">
+                <input type="hidden" name="title" value="{{ .title }}">
+                <input type="hidden" name="session" value="{{ .session }}">
+
+                <input class="ui button primary" type="submit" value="Connect">
+            </form>
+            {{ if .isError }}
+            <div class="ui divider"></div>
+            <div class="ui message red">{{ .errorMessage }}</div>
+            {{ end }}
+            <div class="ui divider"></div>
+            {{ if .hasCredentials }}
+            <div class="ui message">Stored credentials are read from the vault. Credentials you enter here are passed through and not stored.</div>
+            {{ else }}
+            <div class="ui message">Credentials you enter here are passed through and not stored.{{ if .credentialsHint }} {{ .credentialsHint }}{{ end }}</div>
+            {{ end }}
+        </div>
+    </div>
+</body>
+<script>
+    (function () {
+        // The link that opened this page carried a single-use ticket: keep it out of the history.
+        if (window.location.search) {
+            window.history.replaceState(null, "", "/");
+        }
+        var form = document.getElementById("sshForm");
+        var credential = document.getElementById("credential");
+        var manual = document.getElementById("manual");
+
+        function toggleManual() {
+            var stored = !!(credential && credential.value);
+            manual.style.display = stored ? "none" : "";
+            manual.querySelectorAll("input, textarea").forEach(function (el) {
+                el.disabled = stored;
+            });
+        }
+
+        if (credential) {
+            credential.addEventListener("change", toggleManual);
+            toggleManual();
+        }
+
+        form.addEventListener("submit", function () {
+            document.getElementById("width").value = window.innerWidth;
+            document.getElementById("height").value = window.innerHeight;
+        });
+
+        var first = document.getElementById("username");
+        if (first && !first.value) {
+            first.focus();
+        } else {
+            document.getElementById("password").focus();
+        }
+    })();
+</script>
+
+</html>

@@ -393,6 +393,9 @@ func (al *APIListener) setTunnelProxyOptionsForRemote(req *http.Request, remote 
 	if isHTTPProxy && remote.Scheme != nil && !validation.SchemeSupportsHTTPProxy(*remote.Scheme) {
 		return apierrors.NewAPIError(http.StatusBadRequest, "", fmt.Sprintf("tunnel proxy not allowed with scheme %s", *remote.Scheme), nil)
 	}
+	if isHTTPProxy && remote.Scheme != nil && (*remote.Scheme == "ssh" || *remote.Scheme == "rdp") && al.config.Server.InternalTunnelProxyConfig.GuacdAddress == "" {
+		return apierrors.NewAPIError(http.StatusBadRequest, "", fmt.Sprintf("tunnel proxy with scheme %s needs guacd_address to be configured", *remote.Scheme), nil)
+	}
 	if isHTTPProxy && !remote.IsProtocol(models.ProtocolTCP) {
 		return apierrors.NewAPIError(http.StatusBadRequest, "", fmt.Sprintf("tunnel proxy not allowed with protcol %s", remote.Protocol), nil)
 	}

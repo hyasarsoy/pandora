@@ -311,6 +311,14 @@ func (m *Manager) List(ctx context.Context, re *http.Request) ([]ValueKey, error
 	return db.List(ctx, listOptions)
 }
 
+// ListKeys returns the keys of all stored values, without their values.
+func (m *Manager) ListKeys(ctx context.Context) ([]ValueKey, error) {
+	if err := m.checkUnlockedAndInitialized(ctx); err != nil {
+		return nil, err
+	}
+	return m.dbFactory.GetDbProvider().List(ctx, &query.ListOptions{})
+}
+
 func (m *Manager) checkGroupAccess(val *StoredValue, user UserDataProvider) error {
 	if val == nil || val.RequiredGroup == "" {
 		return nil

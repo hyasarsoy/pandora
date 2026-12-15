@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>{{ .username }} {{ .title }} SSH</title>
+    <link rel="icon" href="data:,">
+    <style>
+        html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+        #display { width: 100vw; height: 100vh; cursor: text; }
+        #status { position: fixed; top: 0; left: 0; right: 0; padding: 8px 12px; font: 13px sans-serif; color: #fff; background: #333; display: none; }
+        #status a { color: #9cf; margin-left: 12px; }
+    </style>
+    <script src="/js/guacamole-common.min.js"></script>
+</head>
+
+<body>
+    <form method="POST" action="/" id="guacForm">
+        <input type="hidden" name="token" id="token" value="{{ .token }}">
+        <input type="hidden" name="username" value="{{ .username }}">
+        <input type="hidden" name="title" value="{{ .title }}">
+        <input type="hidden" name="font-size" value="{{ index . "font-size" }}">
+        <input type="hidden" name="session" value="{{ .session }}">
+        <input type="hidden" name="guac-error" id="guac-error" value="">
+    </form>
+    <div id="status"><span id="statusText"></span><a href="#" id="reconnect">Reconnect</a></div>
+    <div id="display"></div>
+</body>
+<script>
+    (function () {
+        var tunnel = new Guacamole.WebSocketTunnel("websocket-tunnel");
+        var client = new Guacamole.Client(tunnel);
+        var connected = false;
+        var failed = false;
+
+        function showStatus(text) {
+            document.getElementById("statusText").textContent = text;
+            document.getElementById("status").style.display = "block";
+        }
+
+        function fail(message) {
+            if (failed) {
+                return;
+            }
+            failed = true;
+            if (connected) {
+                showStatus(message);
+                return;
+            }
+            document.getElementById("guac-error").value = message;
+            document.getElementById("guacForm").submit();
+        }
+
+        client.onerror = function (error) {
+            if (connected) {
+                fail("Connection error: " + (error && error.message ? error.message : "unknown"));
+            } else {
+                fail("Login failed or connection aborted. Check the username and the credentials.");
+            }
+        };
+
+        // The first sync arrives when the terminal has been drawn, which is after a successful login.
+        client.onsync = function () {
+            connected = true;
+        };
+
+        client.onstatechange = function (state) {
+            if (state === 5 && !failed) {
+                if (connected) {
+                    failed = true;
+                    showStatus("Session closed.");
+                } else {
+                    fail("Login failed or connection aborted. Check the username and the credentials.");
+                }
+            }
+        };
+
+        client.onclipboard = function (stream, mimetype) {
+            if (!/^text\//.test(mimetype) || !navigator.clipboard || !navigator.clipboard.writeText) {
+                return;
+            }
+            var reader = new Guacamole.StringReader(stream);
+            var data = "";
+            reader.ontext = function (text) { data += text; };
+            reader.onend = function () {
+                navigator.clipboard.writeText(data).catch(function () {});
+            };
+        };
+
+        function sendClipboard(text) {
+            var stream = client.createClipboardStream("text/plain");
+            var writer = new Guacamole.StringWriter(stream);
+            writer.sendText(text);
+            writer.sendEnd();
+        }
+
+        // Makes the local clipboard available to the terminal. Paste with Ctrl+Shift+V or the middle mouse button.
+        function syncClipboard() {
+            if (!connected || !navigator.clipboard || !navigator.clipboard.readText) {
+                return;
+            }
+            navigator.clipboard.readText().then(function (text) {
+                if (text) {
+                    sendClipboard(text);
+                }
+            }).catch(function () {});
+        }
+
+        document.getElementById("reconnect").addEventListener("click", function (event) {
+            event.preventDefault();
+            document.getElementById("guacForm").submit();
+        });
+
+        window.addEventListener("focus", syncClipboard);
+        window.addEventListener("beforeunload", function () {
+            client.disconnect();
+        });
+
+        var displayElement = client.getDisplay().getElement();
+        document.getElementById("display").appendChild(displayElement);
+
+        var resizeTimer = null;
+        window.addEventListener("resize", function () {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(function () {
+                client.sendSize(window.innerWidth, window.innerHeight);
+            }, 150);
+        });
+
+        try {
+            client.connect("token=" + encodeURIComponent(document.getElementById("token").value));
+        } catch (error) {
+            fail("Connection error: " + error);
+        }
+
+        var mouse = new Guacamole.Mouse(displayElement);
+        mouse.onmousedown = mouse.onmouseup = mouse.onmousemove = function (mouseState) {
+            client.sendMouseState(mouseState);
+        };
+
+        var keyboard = new Guacamole.Keyboard(document);
+        keyboard.onkeydown = function (keysym) {
+            client.sendKeyEvent(1, keysym);
+            return false;
+        };
+        keyboard.onkeyup = function (keysym) {
+            client.sendKeyEvent(0, keysym);
+            return false;
+        };
+    })();
+</script>
+
+</html>

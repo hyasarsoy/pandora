@@ -1127,6 +1127,7 @@ func (s *ClientServiceProvider) startTunnelWithProxy(
 
 	// create new proxy tunnel listening at the original tunnel local host addr
 	tProxy := clienttunnel.NewInternalTunnelProxy(t, clientLogger, s.tunnelProxyConfig, proxyHost, proxyPort, proxyACL, s.acme)
+	tProxy.ClientID = clientID
 	clientLogger.Debugf("client %s starting tunnel proxy", clientID)
 	if err := tProxy.Start(ctx); err != nil {
 		clientLogger.Debugf("tunnel proxy could not be started, tunnel must be terminated: %v", err)

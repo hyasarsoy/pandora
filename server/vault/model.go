@@ -49,11 +49,12 @@ type InputValue struct {
 }
 
 type ValueKey struct {
-	ID        int       `json:"id" db:"id"`
-	ClientID  string    `json:"client_id" db:"client_id"`
-	CreatedBy string    `json:"created_by" db:"created_by"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
-	Key       string    `json:"key" db:"key"`
+	ID            int       `json:"id" db:"id"`
+	ClientID      string    `json:"client_id" db:"client_id"`
+	RequiredGroup string    `json:"required_group" db:"required_group"`
+	CreatedBy     string    `json:"created_by" db:"created_by"`
+	CreatedAt     time.Time `json:"created_at" db:"created_at"`
+	Key           string    `json:"key" db:"key"`
 }
 
 type StoredValue struct {

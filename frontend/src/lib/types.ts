@@ -171,5 +171,8 @@ export type ServerStatus = {
   users_auth_source?: string;
   group_permissions_enabled?: boolean;
   password_min_length?: number;
+  tunnel_proxy_enabled?: boolean;
+  /** The tunnel proxy and guacd are configured, so ssh tunnels can open in the browser. */
+  ssh_terminal_enabled?: boolean;
   auth_provider_settings?: Record<string, unknown>;
 };

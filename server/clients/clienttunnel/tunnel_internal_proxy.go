@@ -49,6 +49,12 @@ type InternalTunnelProxyConfig struct {
 	TargetCAFile string `mapstructure:"tunnel_proxy_target_ca_file"`
 	Enabled      bool
 
+	// SSHTerminal and SSHTerminalTickets are set by the server, not read from
+	// the configuration file. They let the ssh terminal check its users and
+	// read stored credentials.
+	SSHTerminal        SSHTerminalAuthority `mapstructure:"-"`
+	SSHTerminalTickets *SSHTerminalTickets  `mapstructure:"-"`
+
 	targetCAPool *x509.CertPool
 }
 
@@ -133,7 +139,9 @@ func (c *InternalTunnelProxyConfig) validateHost() error {
 }
 
 type InternalTunnelProxy struct {
-	Tunnel               *Tunnel
+	Tunnel *Tunnel
+	// ClientID is the client the tunnel belongs to.
+	ClientID             string
 	Logger               *logger.Logger
 	Config               *InternalTunnelProxyConfig
 	Host                 string

@@ -1,0 +1,59 @@
+post:
+  tags:
+    - Clients and Tunnels
+  summary: Get a ticket for the browser terminal of a ssh tunnel
+  description: >-
+    Returns a single-use ticket that opens the browser terminal of a ssh tunnel
+    created with `scheme=ssh` and `http_proxy=true`. Open the tunnel's address
+    with `/?ticket=<ticket>` appended within `expires_in` seconds. The ticket is
+    bound to the current user, the client and the tunnel. The tunnel proxy checks
+    on every step that the user still has the tunnels permission and access to
+    the client. Requires `guacd_address` in the server configuration.
+  operationId: ClientTunnelTerminalPost
+  parameters:
+    - name: client_id
+      in: path
+      description: unique client id retrieved previously
+      required: true
+      schema:
+        type: string
+    - name: tunnel_id
+      in: path
+      description: unique tunnel id retrieved previously
+      required: true
+      schema:
+        type: string
+  responses:
+    '200':
+      description: the ticket
+      content:
+        'application/json':
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  ticket:
+                    type: string
+                  expires_in:
+                    type: integer
+                    description: seconds the ticket is valid
+    '400':
+      description: the tunnel is not a ssh tunnel with the browser terminal
+      content:
+        'application/json':
+          schema:
+            $ref: ../components/schemas/ErrorPayload.yaml
+    '404':
+      description: specified client or tunnel does not exist
+      content:
+        'application/json':
+          schema:
+            $ref: ../components/schemas/ErrorPayload.yaml
+    '409':
+      description: the tunnel proxy or guacd is not configured
+      content:
+        'application/json':
+          schema:
+            $ref: ../components/schemas/ErrorPayload.yaml

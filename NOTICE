@@ -13,6 +13,10 @@ history of github.com/hyasarsoy/pandora. Among them:
   (CloudRadar GmbH, 2022) and openrport/rport-pairing (the openrport
   authors, 2023-2025), which were MIT licensed. Pandora changed where the
   scripts download the agent from.
+- The browser ssh terminal of the tunnel proxy includes guacamole-common-js
+  1.5.0 (server/clients/clienttunnel/guac/guacamole-common.min.js) of the
+  Apache Software Foundation, licensed under the Apache License 2.0
+  (server/clients/clienttunnel/guac/guacamole-common.LICENSE).
 
 The notice of ProxiPort follows.
 

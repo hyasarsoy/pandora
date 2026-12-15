@@ -42,6 +42,7 @@ func (al *APIListener) handleGetStatus(w http.ResponseWriter, req *http.Request)
 		"auth_header":               al.config.API.AuthHeader != "",
 		"tunnel_host":               al.config.Server.InternalTunnelProxyConfig.Host,
 		"tunnel_proxy_enabled":      al.config.Server.InternalTunnelProxyConfig.Enabled,
+		"ssh_terminal_enabled":      al.config.Server.InternalTunnelProxyConfig.Enabled && al.config.Server.InternalTunnelProxyConfig.GuacdAddress != "",
 		"caddy_integration_enabled": al.config.Caddy.Enabled,
 		"excluded_ports":            al.config.Server.ExcludedPortsRaw,
 		"used_ports":                al.config.Server.UsedPortsRaw,
