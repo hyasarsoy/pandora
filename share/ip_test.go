@@ -149,3 +149,28 @@ func TestIsHTTPS(t *testing.T) {
 		})
 	}
 }
+
+func TestParseNetworks(t *testing.T) {
+	nets, err := ParseNetworks([]string{"10.0.0.0/8", " 192.0.2.7 ", "", "2001:db8::/32", "::1"})
+	require.NoError(t, err)
+	require.Len(t, nets, 4)
+
+	for ip, want := range map[string]bool{
+		"10.1.2.3":        true,
+		"192.0.2.7":       true,
+		"192.0.2.8":       false,
+		"2001:db8::5":     true,
+		"::1":             true,
+		"127.0.0.1":       false,
+		"not-an-ip":       false,
+		"::ffff:10.0.0.1": true,
+	} {
+		assert.Equal(t, want, NetworksContain(nets, ip), ip)
+	}
+
+	_, err = ParseNetworks([]string{"10.0.0.0/33"})
+	assert.Error(t, err)
+	_, err = ParseNetworks([]string{"example.com"})
+	assert.Error(t, err)
+	assert.False(t, NetworksContain(nil, "10.0.0.1"))
+}

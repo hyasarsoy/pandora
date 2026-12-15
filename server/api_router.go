@@ -2,7 +2,6 @@ package chserver
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
@@ -12,6 +11,7 @@ import (
 	"github.com/proximile/proxiport/server/api/users"
 	"github.com/proximile/proxiport/server/pairing"
 	"github.com/proximile/proxiport/server/routes"
+	chshare "github.com/proximile/proxiport/share"
 	"github.com/proximile/proxiport/share/requestlog"
 	"github.com/proximile/proxiport/share/security"
 )
@@ -289,6 +289,7 @@ func (al *APIListener) initRouter() {
 	}
 
 	r.Use(securityHeadersMiddleware)
+	r.Use(al.allowedNetworksMiddleware)
 	r.Use(handlers.CompressHandler)
 	r.Use(handlers.RecoveryHandler(
 		handlers.PrintRecoveryStack(true),
@@ -333,7 +334,8 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 		// Only advertise HSTS when the request actually arrived over TLS
 		// (directly or via a TLS-terminating proxy); browsers ignore it over
 		// plain HTTP anyway, and sending it there could pin a dev host to HTTPS.
-		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		// X-Forwarded-Proto counts only from api.trusted_proxies.
+		if chshare.IsHTTPS(r) {
 			h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 		}
 		next.ServeHTTP(w, r)

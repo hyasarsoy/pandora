@@ -73,6 +73,10 @@ type APIConfig struct {
 	MaxFilePushSize        int64    `mapstructure:"max_filepush_size"`
 	CORS                   []string `mapstructure:"cors"`
 	TrustedProxies         []string `mapstructure:"trusted_proxies"`
+	// AllowedNetworks restricts the API and the web UI to clients in these
+	// networks. Empty means no restriction.
+	AllowedNetworks       []string `mapstructure:"allowed_networks"`
+	AllowedNetworksParsed []net.IPNet
 
 	TwoFATokenDelivery       string                 `mapstructure:"two_fa_token_delivery"`
 	TwoFATokenTTLSeconds     int                    `mapstructure:"two_fa_token_ttl_seconds"`
@@ -473,6 +477,11 @@ func (c *Config) ParseAndValidate(mLog *logger.MemLogger) error {
 	if err := chshare.SetTrustedProxies(c.API.TrustedProxies); err != nil {
 		return fmt.Errorf("invalid 'trusted_proxies': %w", err)
 	}
+	allowed, err := chshare.ParseNetworks(c.API.AllowedNetworks)
+	if err != nil {
+		return fmt.Errorf("invalid 'api.allowed_networks': %w", err)
+	}
+	c.API.AllowedNetworksParsed = allowed
 
 	if err := c.Server.InternalTunnelProxyConfig.ParseAndValidate(); err != nil {
 		return err

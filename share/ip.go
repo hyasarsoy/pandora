@@ -113,3 +113,45 @@ func IsHTTPS(r *http.Request) bool {
 	}
 	return strings.EqualFold(strings.TrimSpace(proto), "https")
 }
+
+// ParseNetworks parses a list of networks. Each entry is a CIDR
+// ("10.0.0.0/8") or a single IP address ("192.0.2.1"); empty entries are
+// skipped.
+func ParseNetworks(entries []string) ([]net.IPNet, error) {
+	nets := make([]net.IPNet, 0, len(entries))
+	for _, e := range entries {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		if _, ipNet, err := net.ParseCIDR(e); err == nil {
+			nets = append(nets, *ipNet)
+			continue
+		}
+		ip := net.ParseIP(e)
+		if ip == nil {
+			return nil, fmt.Errorf("invalid network %q: expected an IP address or CIDR", e)
+		}
+		bits := 8 * net.IPv4len
+		if ip.To4() == nil {
+			bits = 8 * net.IPv6len
+		}
+		nets = append(nets, net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+	}
+	return nets, nil
+}
+
+// NetworksContain reports whether ip, given as text, is in one of nets. An
+// address that does not parse is in none.
+func NetworksContain(nets []net.IPNet, ip string) bool {
+	parsed := net.ParseIP(ip)
+	if parsed == nil {
+		return false
+	}
+	for i := range nets {
+		if nets[i].Contains(parsed) {
+			return true
+		}
+	}
+	return false
+}
