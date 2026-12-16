@@ -8,7 +8,7 @@ exit_trap() {
   echo ""
   echo "An error occurred."
   echo "Try running in debug mode with 'sh -x ${MY_COMMAND}'"
-  echo "Ask for help on https://github.com/proximile/proxiport/issues "
+  echo "Ask for help on https://github.com/hyasarsoy/pandora/issues "
   echo ""
 }
 trap exit_trap EXIT

@@ -20,7 +20,7 @@ Try the following to investigate:
 
 3) READ THE DOCS on https://docs.proxiport.net
 
-4) Request support on https://github.com/proximile/proxiport/issues
+4) Request support on https://github.com/hyasarsoy/pandora/issues
 "
     Set-Location $myLocation
     exit 1

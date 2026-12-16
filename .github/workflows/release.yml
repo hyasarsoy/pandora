@@ -185,7 +185,7 @@ jobs:
             --output-signature checksums.txt.sig \
             --output-certificate checksums.txt.pem \
             checksums.txt
-          # Check it the way installers and deploy-demo will before anything
+          # Check it the way installers will before anything
           # is published.
           cosign verify-blob \
             --certificate checksums.txt.pem \
@@ -199,9 +199,9 @@ jobs:
         env:
           # A fine-grained PAT (RELEASE_PAT, contents: write on this repo)
           # instead of GITHUB_TOKEN, so the release-published event reaches
-          # deploy-demo: events caused by GITHUB_TOKEN never start other
-          # workflows. Falls back to GITHUB_TOKEN where the secret is absent,
-          # so the release still cuts.
+          # other workflows: events caused by GITHUB_TOKEN never start them.
+          # Falls back to GITHUB_TOKEN where the secret is absent, so the
+          # release still cuts.
           GH_TOKEN: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
@@ -210,5 +210,17 @@ jobs:
           for f in *; do
             [ "$f" = CHANGELOG.md ] || files+=("$f")
           done
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
-            --title "$TAG" --notes-file CHANGELOG.md "${files[@]}"
+          # The tag can come from a release published in the GitHub web UI
+          # ("Choose a tag" -> create on publish), which is the only way to
+          # make a tag there. Then the release exists already, without files:
+          # add them to it. Otherwise the tag was pushed: create the release.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+            notes=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+            if [ -z "$notes" ]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file CHANGELOG.md
+            fi
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+              --title "$TAG" --notes-file CHANGELOG.md "${files[@]}"
+          fi

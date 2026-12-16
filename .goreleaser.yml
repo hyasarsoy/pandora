@@ -179,9 +179,9 @@ nfpms:
       {{- if .Mips }}_{{ .Mips }}{{ end }}
     ids:
       - proxiport
-    vendor: Proximile LLC
-    homepage: https://docs.proxiport.net
-    maintainer: Proximile LLC <191914090+proximile@users.noreply.github.com>
+    vendor: Pandora
+    homepage: https://github.com/hyasarsoy/pandora
+    maintainer: hyasarsoy <hyasarsoy@users.noreply.github.com>
     description: |-
       ProxiPort agent. Idles on a remote machine, connects out to a
       ProxiPort server over SSH-over-WebSocket, and brings tunnels up
@@ -241,9 +241,9 @@ nfpms:
       {{- else }}{{ .Arch }}{{ end }}
     ids:
       - proxiportd
-    vendor: Proximile LLC
-    homepage: https://docs.proxiport.net
-    maintainer: Proximile LLC <191914090+proximile@users.noreply.github.com>
+    vendor: Pandora
+    homepage: https://github.com/hyasarsoy/pandora
+    maintainer: hyasarsoy <hyasarsoy@users.noreply.github.com>
     description: |-
       ProxiPort server. Accepts WebSocket connections from ProxiPort
       agents, multiplexes SSH tunnels over them, and exposes a REST
@@ -313,7 +313,7 @@ checksum:
 # release artifacts. Verify with:
 #   cosign verify-blob --certificate checksums.txt.pem \
 #     --signature checksums.txt.sig \
-#     --certificate-identity-regexp '^https://github\.com/proximile/proxiport/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+#     --certificate-identity-regexp '^https://github\.com/hyasarsoy/pandora/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
 #     checksums.txt
 # Requires cosign on PATH and `id-token: write` in the release workflow.
@@ -344,8 +344,8 @@ changelog:
   sort: asc
 release:
   github:
-    owner: proximile
-    name: proxiport
+    owner: hyasarsoy
+    name: pandora
   draft: false
   prerelease: false
   make_latest: true

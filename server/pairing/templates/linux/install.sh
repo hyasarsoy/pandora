@@ -796,7 +796,7 @@ finish() {
 #  READ THE DOCS ON https://docs.proxiport.net/
 #
 # +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-#  Give us a star on https://github.com/proximile/proxiport
+#  Give us a star on https://github.com/hyasarsoy/pandora
 # +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 #
 
@@ -823,7 +823,7 @@ Try the following to investigate:
 
 2) tail $LOG_FILE
 
-3) Ask for help on https://github.com/proximile/proxiport/issues
+3) Ask for help on https://github.com/hyasarsoy/pandora/issues
 "
   if runs_with_selinux; then
     echo "

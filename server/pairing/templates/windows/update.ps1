@@ -370,7 +370,7 @@ Write-Output "
 #  Update of proxiport finished.
 #
 # +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-#  Give us a star on https://github.com/proximile/proxiport
+#  Give us a star on https://github.com/hyasarsoy/pandora
 # +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 Thanks for using

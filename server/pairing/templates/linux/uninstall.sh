@@ -7,7 +7,7 @@
 #                pairing service's /uninstall route after init.sh + vars.sh +
 #                functions.sh, so uninstall() (defined in functions.sh) is in
 #                scope -- served as `curl <pairing-service>/uninstall | sudo sh`.
-#          BUGS: https://github.com/proximile/proxiport/issues
+#          BUGS: https://github.com/hyasarsoy/pandora/issues
 #       LICENSE: see LICENSE in the proxiport-pairing repository.
 #======================================================================================================================
 
@@ -20,5 +20,5 @@ uninstall
 echo " [ FINISH  ] ProxiPort client removed."
 echo ""
 echo "#"
-echo "# Feedback and bug reports: https://github.com/proximile/proxiport/issues"
+echo "# Feedback and bug reports: https://github.com/hyasarsoy/pandora/issues"
 echo "# "

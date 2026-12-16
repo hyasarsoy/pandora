@@ -35,4 +35,4 @@ if (Test-Path $installDir) {
 
 Write-Output " [ FINISH  ] ProxiPort client removed."
 Write-Output ""
-Write-Output "# Feedback and bug reports: https://github.com/proximile/proxiport/issues"
+Write-Output "# Feedback and bug reports: https://github.com/hyasarsoy/pandora/issues"

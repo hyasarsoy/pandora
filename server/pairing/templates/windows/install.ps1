@@ -228,7 +228,7 @@ function Finish
 #  READ THE DOCS ON https://docs.proxiport.net/
 #
 # +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-#  Give us a star on https://github.com/proximile/proxiport
+#  Give us a star on https://github.com/hyasarsoy/pandora
 # +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 #
 #
@@ -262,7 +262,7 @@ Try the following to investigate:
 
 3) READ THE DOCS on https://docs.proxiport.net
 
-4) Request support on https://github.com/proximile/proxiport/issues
+4) Request support on https://github.com/hyasarsoy/pandora/issues
 "
 }
 
