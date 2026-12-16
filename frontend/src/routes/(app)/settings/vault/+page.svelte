@@ -6,6 +6,7 @@
   import EmptyState from '#lib/components/EmptyState.svelte';
   import ErrorBox from '#lib/components/ErrorBox.svelte';
   import { fmtDate } from '#lib/format.ts';
+  import VaultEntryDialog from '#lib/components/VaultEntryDialog.svelte';
 
   // What GET /vault lists for each entry; values are only returned one at a time.
   type VaultEntry = { id?: number; client_id?: string; key?: string; created_at?: string; created_by?: string };
@@ -17,6 +18,8 @@
   let statusFailed = $state(false);
   let pass = $state('');
   let pass2 = $state('');
+  // null: closed; 'new': add; a number: edit that entry.
+  let dialog: null | 'new' | number = $state(null);
 
   function message(err: unknown): string {
     if (err instanceof ApiException) return err.errors[0]?.title || err.message;
@@ -91,6 +94,24 @@
     }
   }
 
+  async function remove(v: VaultEntry) {
+    if (v.id === undefined) return;
+    const scope = v.client_id ? `client ${v.client_id}` : 'every client';
+    if (!confirm(`Delete vault entry "${v.key}" (valid for ${scope})? This cannot be undone.`)) return;
+    try {
+      await apiDelete(`/vault/${v.id}`);
+      pushToast('good', 'Vault entry deleted.');
+    } catch (err) {
+      pushToast('bad', message(err));
+    }
+    await loadEntries();
+  }
+
+  async function saved() {
+    dialog = null;
+    await loadEntries();
+  }
+
   async function lock() {
     try {
       await apiDelete('/vault-admin/sesame');
@@ -149,8 +170,9 @@
     </div>
 
     <div class="card overflow-x-auto">
-      <div class="sticky left-0 px-4 py-2 border-b border-pp-border text-sm text-slate-400">
-        Entries ({entries.length})
+      <div class="sticky left-0 px-4 py-2 border-b border-pp-border text-sm text-slate-400 flex justify-between items-center">
+        <span>Entries ({entries.length})</span>
+        <button class="btn btn-primary" onclick={() => (dialog = 'new')}>Add entry</button>
       </div>
       {#if error}
         <!-- The ErrorBox above says why the list is missing. -->
@@ -158,19 +180,35 @@
         <EmptyState title="No entries yet" />
       {:else}
         <table class="tbl">
-          <thead><tr><th>Key</th><th>Client</th><th>Created</th><th>Created by</th></tr></thead>
+          <thead><tr><th>Key</th><th>Client</th><th>Created</th><th>Created by</th><th></th></tr></thead>
           <tbody>
             {#each entries as v}
               <tr>
                 <td class="font-mono">{v.key || '—'}</td>
-                <td class="font-mono text-xs">{v.client_id || '—'}</td>
+                <td class="font-mono text-xs">{v.client_id || 'All clients'}</td>
                 <td class="text-xs text-slate-400">{fmtDate(v.created_at)}</td>
                 <td class="text-xs">{v.created_by || '—'}</td>
+                <td class="text-right whitespace-nowrap">
+                  {#if v.id !== undefined}
+                    <button class="btn btn-ghost text-xs" aria-label={`Edit vault entry ${v.key}`}
+                            onclick={() => (dialog = v.id ?? null)}>Edit</button>
+                    <button class="btn btn-danger text-xs" aria-label={`Delete vault entry ${v.key}`}
+                            onclick={() => remove(v)}>Delete</button>
+                  {/if}
+                </td>
               </tr>
             {/each}
           </tbody>
         </table>
       {/if}
     </div>
+
+    {#if dialog !== null}
+      <VaultEntryDialog
+        entryId={dialog === 'new' ? null : dialog}
+        onclose={() => (dialog = null)}
+        onsaved={saved}
+      />
+    {/if}
   {/if}
 </div>
